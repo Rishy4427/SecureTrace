@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SecureTrace — Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <span class="topbar-title">🔒 SECURETRACE G9</span>
+    <span class="topbar-clock" id="clock"></span>
+    <div class="topbar-badges">
+      <span class="badge-stat badge-active">ACTIVE <strong><%= activeCount %></strong></span>
+      <span class="badge-stat badge-inactive">INACTIVE <strong><%= inactiveCount %></strong></span>
+      <span class="badge-stat badge-critical-count">⚠ CRITICAL <strong><%= criticalCount %></strong></span>
+    </div>
+    <span class="topbar-user">
+      👤 <%= user.username.toUpperCase() %>
+      <span class="role-badge role-<%= user.role %>"><%= user.role.toUpperCase() %></span>
+    </span>
+    <a href="/logout" class="btn-logout">LOGOUT</a>
+  </div>
+
+  <!-- SPLIT DASHBOARD -->
+  <div class="dashboard">
+
+    <!-- LEFT: OPERATIONS PANEL -->
+    <div class="panel panel-left">
+      <div class="panel-header">⚙️ OPERATIONS PANEL</div>
+
+      <!-- Add Record Form -->
+      <div class="form-section">
+        <div class="section-title">NEW TRANSACTION RECORD</div>
+        <form method="POST" action="/records/add">
+          <input type="text" name="title" placeholder="Record Title" required />
+          <input type="number" name="amount" placeholder="Amount (₹)" step="0.01" required />
+          <textarea name="description" placeholder="Description (optional)"></textarea>
+          <button type="submit" class="btn-add">+ ADD RECORD</button>
+        </form>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('active', this)">ACTIVE (<%= activeCount %>)</button>
+        <button class="tab" onclick="switchTab('inactive', this)">INACTIVE (<%= inactiveCount %>)</button>
+      </div>
+
+      <!-- Active Records -->
+      <div id="tab-active" class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>TITLE</th><th>AMOUNT</th><th>DESCRIPTION</th><th>ACTION</th></tr>
+          </thead>
+          <tbody>
+            <% if (records.length === 0) { %>
+              <tr><td colspan="5" class="empty">No active records</td></tr>
+            <% } else { %>
+              <% records.forEach(r => { %>
+                <tr>
+                  <td><%= r.id %></td>
+                  <td><%= r.title %></td>
+                  <td>₹<%= r.amount %></td>
+                  <td><%= r.description || '—' %></td>
+                  <td class="action-btns">
+                    <button class="btn-edit" onclick="openEdit(<%= r.id %>, '<%= r.title %>', '<%= r.amount %>', '<%= r.description || '' %>')">✏ EDIT</button>
+                    <form method="POST" action="/records/delete/<%= r.id %>" style="display:inline">
+                      <button class="btn-delete" onclick="return confirm('Attempt soft-delete?')">🗑</button>
+                    </form>
+                  </td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Inactive Records -->
+      <div id="tab-inactive" class="table-wrap" style="display:none">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>TITLE</th><th>AMOUNT</th><th>DESCRIPTION</th><th>STATUS</th></tr>
+          </thead>
+          <tbody>
+            <% if (inactive.length === 0) { %>
+              <tr><td colspan="5" class="empty">No inactive records</td></tr>
+            <% } else { %>
+              <% inactive.forEach(r => { %>
+                <tr class="row-inactive">
+                  <td><%= r.id %></td>
+                  <td><%= r.title %></td>
+                  <td>₹<%= r.amount %></td>
+                  <td><%= r.description || '—' %></td>
+                  <td><span class="badge-deleted">SOFT DELETED</span></td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- RIGHT: FORENSIC AUDIT VAULT (auditor only) -->
+    <% if (user.role === 'auditor') { %>
+    <div class="panel panel-right">
+      <div class="panel-header">
+        🛡️ FORENSIC AUDIT VAULT
+        <button class="btn-refresh" onclick="refreshLogs()">
+          <span id="refresh-icon">↻</span> REFRESH LOGS
+        </button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>TIME</th><th>USER</th><th>ACTION</th><th>OLD VALUE</th><th>NEW VALUE</th><th>RISK</th></tr>
+          </thead>
+          <tbody id="audit-body">
+            <% if (logs.length === 0) { %>
+              <tr><td colspan="6" class="empty">No logs yet</td></tr>
+            <% } else { %>
+              <% logs.forEach(log => { %>
+                <tr class="<%= log.risk_level === 'CRITICAL' ? 'row-critical' : '' %>">
+                  <td><%= new Date(log.logged_at).toLocaleString() %></td>
+                  <td><%= log.username || '—' %></td>
+                  <td><%= log.action_type %></td>
+                  <td class="val-cell"><%= log.old_value || '—' %></td>
+                  <td class="val-cell"><%= log.new_value || '—' %></td>
+                  <td>
+                    <% if (log.risk_level === 'CRITICAL') { %>
+                      <span class="badge-critical">⚠ TAMPER ALERT</span>
+                    <% } else { %>
+                      <span class="badge-low">✔ LOW</span>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <% } %>
+
+  </div>
+
+  <!-- EDIT MODAL -->
+  <div id="edit-modal" class="modal-overlay" style="display:none">
+    <div class="modal-box">
+      <div class="modal-header">✏ EDIT RECORD <button class="modal-close" onclick="closeEdit()">✕</button></div>
+      <form method="POST" id="edit-form" action="">
+        <input type="hidden" name="_method" value="PUT" />
+        <div class="input-group">
+          <label>TITLE</label>
+          <input type="text" name="title" id="edit-title" required />
+        </div>
+        <div class="input-group">
+          <label>AMOUNT (₹)</label>
+          <input type="number" name="amount" id="edit-amount" step="0.01" required />
+        </div>
+        <div class="input-group">
+          <label>DESCRIPTION</label>
+          <textarea name="description" id="edit-desc"></textarea>
+        </div>
+        <button type="submit" class="btn-add">SAVE CHANGES</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ── CLOCK ──
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clock').textContent = now.toLocaleTimeString('en-IN', { hour12: false });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ── TABS ──
+    function switchTab(tab, btn) {
+      document.getElementById('tab-active').style.display = tab === 'active' ? 'block' : 'none';
+      document.getElementById('tab-inactive').style.display = tab === 'inactive' ? 'block' : 'none';
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    // ── EDIT MODAL ──
+    function openEdit(id, title, amount, desc) {
+      document.getElementById('edit-form').action = '/records/edit/' + id;
+      document.getElementById('edit-title').value = title;
+      document.getElementById('edit-amount').value = amount;
+      document.getElementById('edit-desc').value = desc;
+      document.getElementById('edit-modal').style.display = 'flex';
+    }
+
+    function closeEdit() {
+      document.getElementById('edit-modal').style.display = 'none';
+    }
+
+    // ── REFRESH LOGS ──
+    let lastLogId = null;
+
+    function refreshLogs() {
+      const icon = document.getElementById('refresh-icon');
+      icon.style.animation = 'spin 1s linear infinite';
+
+      fetch('/logs/refresh')
+        .then(r => r.json())
+        .then(logs => {
+          const tbody = document.getElementById('audit-body');
+          if (logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty">No logs yet</td></tr>';
+            return;
+          }
+
+          const newestId = logs[0].id;
+          tbody.innerHTML = logs.map((log, i) => {
+            const isNew = lastLogId !== null && i === 0 && log.id !== lastLogId;
+            return `
+              <tr class="${log.risk_level === 'CRITICAL' ? 'row-critical' : ''} ${isNew ? 'row-new' : ''}">
+                <td>${new Date(log.logged_at).toLocaleString()}</td>
+                <td>${log.username || '—'}</td>
+                <td>${log.action_type}</td>
+                <td class="val-cell">${log.old_value || '—'}</td>
+                <td class="val-cell">${log.new_value || '—'}</td>
+                <td>${log.risk_level === 'CRITICAL'
+                  ? '<span class="badge-critical">⚠ TAMPER ALERT</span>'
+                  : '<span class="badge-low">✔ LOW</span>'
+                }</td>
+              </tr>`;
+          }).join('');
+
+          lastLogId = newestId;
+        })
+        .finally(() => { icon.style.animation = ''; });
+    }
+  </script>
+</body>
+</html>

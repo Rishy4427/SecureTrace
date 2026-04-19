@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SecureTrace — Login</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-body">
+  <div class="login-box">
+    <div class="login-logo">🔒 SECURETRACE</div>
+    <p class="login-sub">FORENSIC DATABASE MANAGEMENT SYSTEM</p>
+    <% if (error) { %>
+      <div class="login-error"><%= error %></div>
+    <% } %>
+    <form method="POST" action="/login">
+      <div class="input-group">
+        <label>USERNAME</label>
+        <input type="text" name="username" required autocomplete="off" />
+      </div>
+      <div class="input-group">
+        <label>PASSWORD</label>
+        <input type="password" name="password" required />
+      </div>
+      <button type="submit" class="btn-login">AUTHENTICATE</button>
+    </form>
+  </div>
+</body>
+</html>
